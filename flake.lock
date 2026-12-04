@@ -1,0 +1,95 @@
+{
+  "nodes": {
+    "fxlibc": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1720248843,
+        "narHash": "sha256-ESZ2f1yQcq3lK6uEBnJgcXgyYJA61oe6F/RQNHAbobk=",
+        "ref": "refs/heads/master",
+        "rev": "e2f458fa3d88d11b0685ae66d267730980eb65ca",
+        "revCount": 187,
+        "type": "git",
+        "url": "https://git.planet-casio.com/Vhex-Kernel-Core/fxlibc.git"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://git.planet-casio.com/Vhex-Kernel-Core/fxlibc.git"
+      }
+    },
+    "fxsdk": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1720252825,
+        "narHash": "sha256-yXJ8a9h1n4NVvhNS1RFB+ItSqncR8RVOGOVoPG5ZhTI=",
+        "ref": "refs/heads/master",
+        "rev": "09e2cf5fdab8d529217203a9a97a93facaa57311",
+        "revCount": 247,
+        "type": "git",
+        "url": "https://git.planet-casio.com/Lephenixnoir/fxsdk.git"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://git.planet-casio.com/Lephenixnoir/fxsdk.git"
+      }
+    },
+    "gint": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1720254071,
+        "narHash": "sha256-+83vV2elvlMgZ+eCfDNFwdHTovJQSUq/uAOfwc7s5j8=",
+        "ref": "refs/heads/master",
+        "rev": "badbd0fd2bd8ac796fd55d49b93691741bd8a139",
+        "revCount": 548,
+        "type": "git",
+        "url": "https://git.planet-casio.com/Lephenixnoir/gint.git"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://git.planet-casio.com/Lephenixnoir/gint.git"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1796087880,
+        "narHash": "sha256-P2MPChVGraSc3Lt8RCUpTwu07reSinLxqmVV/rzq2io=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "openlibm": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1661075728,
+        "narHash": "sha256-JtR2KJXldPoGJ3E7BxQ1uej6Fegaqj5z+U/mI9icffE=",
+        "ref": "refs/heads/master",
+        "rev": "9828d2e3f265a882af6a5bba8ffe6a00c3eeb8d7",
+        "revCount": 513,
+        "type": "git",
+        "url": "https://git.planet-casio.com/Lephenixnoir/OpenLibm.git"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://git.planet-casio.com/Lephenixnoir/OpenLibm.git"
+      }
+    },
+    "root": {
+      "inputs": {
+        "fxlibc": "fxlibc",
+        "fxsdk": "fxsdk",
+        "gint": "gint",
+        "nixpkgs": "nixpkgs",
+        "openlibm": "openlibm"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
