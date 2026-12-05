@@ -5,15 +5,15 @@
 #include <gint/std/stdio.h>
 #include <gint/std/stdlib.h>
 #include <math.h>
-#include <stdlib.h>
 
+#include "buff.c"
 #include "keys.c"
 #include "pile.c"
 
-// The size of all the buffers that will store strings.
-// This is the maximum width of the display +1 for the null terminator.
+// WARN: TEMP
 #define TEXT_BUFFER_LENGTH 22
 
+// TODO: Make this dynamic.
 // The maximum size of the pile.
 #define PILE_SIZE 6
 
@@ -21,39 +21,19 @@
 #define HEIGHT 64
 #define WIDTH 128
 
+// The size of the display in terms of text.
+#define COLUMNS 21
+#define ROWS 7
+
 // Conversion operations.
-double str2double(char *str, int len);
 void long2buffer(unsigned long long nb, char *b);
 void double2buffer(double nb, char *buffer);
 
 void doOp(Pile *p, unsigned char op, double r);
-void display(Pile *p, char inputSign, char *inputBuffer);
+void display(Pile *p, Buffer *b, char inputSign);
+
 void resetBuffer(char *buffer);
 int main();
-
-// Returns the double that is represented in a string
-double str2double(char *str, int len) {
-  double o = 0;
-  char ent = 1;
-  char exp = 0;
-  for (int i = 0; i < len; i++) {
-    if (str[i] == '\0')
-      break;
-    if (str[i] == '.') {
-      ent = 0;
-      continue;
-    } else {
-      if (ent) {
-        o *= 10;
-        o += str[i] - '0';
-      } else {
-        exp--;
-        o += (str[i] - '0') * pow(10, exp);
-      }
-    }
-  }
-  return o;
-}
 
 // Put a long int into a string
 void long2buffer(unsigned long long nb, char *b) {
@@ -249,16 +229,16 @@ void doOp(Pile *p, unsigned char op, double r) {
 }
 
 // Draw the current user input and the pile.
-void display(Pile *p, char inputSign, char *inputBuffer) {
+void display(Pile *p, Buffer *b, char inputSign) {
 
   // Clear the display.
   dclear(C_WHITE);
 
   // Display the input buffer at the bottom.
   if (inputSign == -1) {
-    dprint(2, HEIGHT - 7, C_BLACK, "-%s", inputBuffer);
+    dprint(2, HEIGHT - 7, C_BLACK, "-%s", b->str);
   } else {
-    dprint(2, HEIGHT - 7, C_BLACK, "+%s", inputBuffer);
+    dprint(2, HEIGHT - 7, C_BLACK, "+%s", b->str);
   }
 
   // Dividing line between user input and stack.
@@ -266,7 +246,7 @@ void display(Pile *p, char inputSign, char *inputBuffer) {
 
   // Display the pile up to 6 elements.
   char buffer[TEXT_BUFFER_LENGTH];
-  for (int i = 0; i < p->count && i < 6; i++) {
+  for (int i = 0; i < p->count && i < ROWS - 1; i++) {
     if (p->items[i] == p->items[i]) {
       double2buffer(p->items[i], buffer);
     } else {
@@ -289,22 +269,29 @@ void resetBuffer(char *buffer) {
 }
 
 int main() {
+
+  // Create a pile of predefined size.
   Pile p = pileCreate(PILE_SIZE);
-  char *inputBuffer = malloc(TEXT_BUFFER_LENGTH * sizeof(char));
-  if (p.items == NULL || inputBuffer == NULL)
+  if (p.items == NULL)
     return EXIT_FAILURE;
-  // A number coding for the operation. 0: nothing
-  unsigned char op = 0;
+
+  // Create an input buffer with COLUMNS-1 space for characters, as the input
+  // is always prepended with a + or - sign. Note that +1 length is required
+  // for the null terminator.
+  Buffer b = bufferCreate(COLUMNS);
+  if (b.str == NULL)
+    return EXIT_FAILURE;
+
+  // Fail if the memory allocations fail.
+
   // Sign of the input. 1 for plus and -1 for minus.
   char inputSign = 1;
-  unsigned char inputIndex = 0;
-  resetBuffer(inputBuffer);
 
   // Main drawing and key handling block.
   for (;;) {
 
     // Display the new result after a key press.
-    display(&p, inputSign, inputBuffer);
+    display(&p, &b, inputSign);
 
     // Wait for a new key press. This function hangs and keeps the loop from
     // proceeding without a key press.
@@ -312,25 +299,20 @@ int main() {
 
     // If the key event is a number key, add the number to the buffer.
     if (keyIsNumber(o)) {
-      inputBuffer[inputIndex] = keyToNumber(o) + '0';
-      inputBuffer[inputIndex + 1] = '\0';
-      inputIndex++;
+      bufferAdd(&b, keyToNumber(o) + '0');
       continue;
     }
 
     // Get the opcode of the key.
-    op = keyToOpcode(o);
+    unsigned char op = keyToOpcode(o);
 
     // Operations that do not need the input buffer as a number.
     if (op == KEY_DOT) {
-      inputBuffer[inputIndex] = '.';
-      inputBuffer[inputIndex + 1] = '\0';
-      inputIndex++;
+      bufferAdd(&b, '.');
       continue;
     }
-    if (op == KEY_DEL && inputIndex > 0) {
-      inputIndex--;
-      inputBuffer[inputIndex] = '\0';
+    if (op == KEY_DEL && !bufferIsEmpty(&b)) {
+      bufferRemove(&b);
       continue;
     }
     if (op == KEY_DEL) {
@@ -367,49 +349,44 @@ int main() {
     }
     if (op == KEY_ACON) {
       pileReset(&p);
-      resetBuffer(inputBuffer);
+      bufferReset(&b);
       inputSign = 1;
-      inputIndex = 0;
       continue;
     }
 
     // Convert the current buffer to a number.
-    double r = str2double(inputBuffer, inputIndex);
+    double r = bufferToDouble(&b);
     r *= inputSign;
 
     // Operations that might need the input buffer as a number.
-    if (op == KEY_EXE && inputBuffer[0] != '\0') {
+    if (op == KEY_EXE && !bufferIsEmpty(&b)) {
       pilePush(&p, r);
+      bufferReset(&b);
       inputSign = 1;
-      resetBuffer(inputBuffer);
-      inputIndex = 0;
       continue;
     }
-    if (op == KEY_EXE && inputBuffer[0] == '\0' && p.count > 0) {
+    if (op == KEY_EXE && bufferIsEmpty(&b) && p.count > 0) {
       pilePush(&p, p.items[0]);
+      bufferReset(&b);
       inputSign = 1;
-      resetBuffer(inputBuffer);
-      inputIndex = 0;
       continue;
     }
-    if (op != 0 && inputBuffer[0] == '\0' && p.count > 0) {
+    if (op != 0 && bufferIsEmpty(&b) && p.count > 0) {
       doOp(&p, op, pilePop(&p));
+      bufferReset(&b);
       inputSign = 1;
-      resetBuffer(inputBuffer);
-      inputIndex = 0;
       continue;
     }
-    if (op != 0 && inputBuffer[0] != '\0') {
+    if (op != 0 && !bufferIsEmpty(&b)) {
       doOp(&p, op, r);
+      bufferReset(&b);
       inputSign = 1;
-      resetBuffer(inputBuffer);
-      inputIndex = 0;
       continue;
     }
   }
 
   // Free up the allocated memory.
-  free(inputBuffer);
+  bufferDestroy(&b);
   pileDestroy(&p);
 
   return EXIT_SUCCESS;

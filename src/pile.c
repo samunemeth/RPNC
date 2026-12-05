@@ -10,7 +10,7 @@ typedef struct {
 
 Pile pileCreate(char capacity) {
   Pile p = {0};
-  // WARN: We assume that this always succeeds.
+  // WARN: This may fail.
   p.items = malloc(capacity * sizeof(*p.items));
   p.count = 0;
   p.capacity = capacity;
