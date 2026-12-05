@@ -11,8 +11,9 @@
 #include "keys.c"
 #include "pile.c"
 
-// WARN: TEMP
-#define TEXT_BUFFER_LENGTH 22
+// Control how many digits of the numbers are displayed
+#define DIGITS_BEFORE_SCI 9
+#define FRACTIONAL_DIGITS 8
 
 // TODO: Make this dynamic.
 // The maximum size of the pile.
@@ -25,73 +26,6 @@
 // The size of the display in terms of text.
 #define COLUMNS 21
 #define ROWS 7
-
-// Conversion operations.
-void double2buffer(double nb, char *buffer);
-
-char doOp(Pile *p, unsigned char op, double r);
-void display(Pile *p, Buffer *b, char inputSign);
-
-void resetBuffer(char *buffer);
-int main();
-
-// Put a double into a string.
-void double2buffer(double nb, char *buffer) {
-  // Put nb into the string buffer. I use that
-  // because it seems that sprintf isn't
-  // working for floats and doubles...
-
-  char sign = nb / fabs(nb);
-  nb = fabs(nb);
-
-  int exp = 0;
-
-  if (nb >= 1000000000) {
-    while (nb >= 10 && exp < 255) {
-      nb /= 10;
-      exp++;
-    }
-    if (nb >= 10) {
-      buffer[0] = 'O';
-      buffer[1] = 'V';
-      buffer[2] = 'E';
-      buffer[3] = 'R';
-      buffer[4] = 'F';
-      buffer[5] = 'L';
-      buffer[6] = 'O';
-      buffer[7] = 'W';
-      buffer[8] = '\0';
-      return;
-    }
-  }
-  if (nb < 1. && nb > 0) {
-    while (nb < 1 && exp > -255) {
-      nb *= 10;
-      exp--;
-    }
-    if (nb < 1) {
-      nb = 0;
-      exp = 0;
-    }
-  }
-  unsigned long long ent = (long)(nb);
-  unsigned long long dec =
-      (unsigned long long)round(((1 + nb - (double)ent) * pow(10, 8)));
-  char *buffer1 = malloc(TEXT_BUFFER_LENGTH * sizeof(char));
-  char *buffer2 = malloc(TEXT_BUFFER_LENGTH * sizeof(char));
-  sprintf(buffer2, "%llu", dec);
-  if (buffer2[0] == '2')
-    ent += 1;
-  sprintf(buffer1, "%llu", ent);
-  buffer2[0] = '.';
-  sprintf(buffer, "+%s%sE%d", buffer1, buffer2, exp);
-  if (sign < 0)
-    buffer[0] = '-';
-  free(buffer1);
-  buffer1 = NULL;
-  free(buffer2);
-  buffer2 = NULL;
-}
 
 // Do an operation on the given right hand side and bottom element of pile.
 char doOp(Pile *p, unsigned char op, double r) {
@@ -217,33 +151,32 @@ char doOp(Pile *p, unsigned char op, double r) {
 }
 
 // Draw the current user input and the pile.
-void display(Pile *p, Buffer *b, char inputSign) {
+void display(Pile *p, Buffer *b, char inputSign, NumberStyle *style) {
 
   // Clear the display.
   dclear(C_WHITE);
 
   // Display the input buffer at the bottom.
-  if (inputSign == -1) {
+  if (inputSign == -1)
     dprint(2, HEIGHT - 7, C_BLACK, "-%s", b->str);
-  } else {
+  else if (style->displayPositiveSign)
     dprint(2, HEIGHT - 7, C_BLACK, "+%s", b->str);
-  }
+  else
+    dprint(2, HEIGHT - 7, C_BLACK, " %s", b->str);
 
   // Dividing line between user input and stack.
   dhline(HEIGHT - 10, C_BLACK);
 
   // Display the pile up to 6 elements.
-  char buffer[TEXT_BUFFER_LENGTH];
+  Buffer t = bufferCreate(COLUMNS + 1);
   for (int i = 0; i < p->count && i < ROWS - 1; i++) {
+    bufferReset(&t);
     if (p->items[i] == p->items[i]) {
-      double2buffer(p->items[i], buffer);
+      bufferAppendDouble(&t, p->items[i], style);
     } else {
-      buffer[0] = 'N';
-      buffer[1] = 'A';
-      buffer[2] = 'N';
-      buffer[3] = '\0';
+      bufferAppend(&t, "NAN");
     }
-    dtext(2, HEIGHT - (9 * i + 19), C_BLACK, buffer);
+    dtext(2, HEIGHT - (9 * i + 19), C_BLACK, t.str);
   }
 
   // Display an arrow that indicates that there is more on the stack.
@@ -252,12 +185,6 @@ void display(Pile *p, Buffer *b, char inputSign) {
 
   // Update the display.
   dupdate();
-}
-
-void resetBuffer(char *buffer) {
-  for (int i = 0; i < TEXT_BUFFER_LENGTH; i++) {
-    buffer[i] = '\0';
-  }
 }
 
 int main() {
@@ -274,6 +201,12 @@ int main() {
   if (b.str == NULL)
     return EXIT_FAILURE;
 
+  NumberStyle style = {
+      .digitsBeforeSci = 9,
+      .fractionDigits = 8,
+      .displayPositiveSign = 1,
+  };
+
   // Sign of the input. 1 for plus and -1 for minus.
   char inputSign = 1;
 
@@ -281,7 +214,7 @@ int main() {
   for (;;) {
 
     // Display the new result after a key press.
-    display(&p, &b, inputSign);
+    display(&p, &b, inputSign, &style);
 
     // Wait for a new key press. This function hangs and keeps the loop from
     // proceeding without a key press.
@@ -341,6 +274,10 @@ int main() {
       pileReset(&p);
       bufferReset(&b);
       inputSign = 1;
+      continue;
+    }
+    if (op == KEY_ARROW) {
+      style.displayPositiveSign = 1 - style.displayPositiveSign;
       continue;
     }
 

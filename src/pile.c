@@ -4,8 +4,8 @@
 
 typedef struct {
   double *items;
-  char count;
-  char capacity;
+  unsigned int count;
+  unsigned int capacity;
 } Pile;
 
 Pile pileCreate(char capacity) {
