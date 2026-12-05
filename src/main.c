@@ -1,10 +1,12 @@
 #include <gint/bfile.h>
 #include <gint/display.h>
+#include <gint/drivers/keydev.h>
 #include <gint/gint.h>
 #include <gint/keyboard.h>
 #include <gint/std/stdio.h>
 #include <gint/std/stdlib.h>
 #include <math.h>
+#include <stdlib.h>
 
 #include "buff.c"
 #include "disp.c"
@@ -18,6 +20,11 @@
 // The size of the display in terms of text.
 #define COLUMNS 21
 #define ROWS 7
+
+// An integer of bit lags.
+#define KEYBOARD_CONFIG 0x057F
+#define FIRST_DELAY_MS 500
+#define REPEAT_DELAY_MS 200
 
 // Do an operation on the given right hand side and bottom element of pile.
 char doOp(Pile *p, unsigned char op, double r) {
@@ -134,6 +141,9 @@ char doOp(Pile *p, unsigned char op, double r) {
       else
         pilePush(p, NAN);
       break;
+    case KEY_XOT:
+      pilePush(p, -1 * r);
+      break;
     default:
       return 0;
     }
@@ -184,6 +194,13 @@ void display(Pile *p, Buffer *b, char inputSign, NumberStyle *style,
 
 int main() {
 
+  // If the application exits, allow the system to restart it.
+  gint_setrestart(1);
+
+  // Set the keyboard repetition rate.
+  keydev_set_standard_repeats(keydev_std(), FIRST_DELAY_MS * 1000,
+                              REPEAT_DELAY_MS * 1000);
+
   // Create a pile of predefined size.
   Pile p = pileCreate();
   if (p.items == NULL)
@@ -219,7 +236,7 @@ int main() {
 
     // Wait for a new key press. This function hangs and keeps the loop from
     // proceeding without a key press.
-    key_event_t o = getkey_opt(0b11010111, NULL);
+    key_event_t o = getkey_opt(KEYBOARD_CONFIG, NULL);
 
     // If the key event is a number key, add the number to the buffer.
     if (keyIsNumber(o)) {
@@ -248,14 +265,6 @@ int main() {
       inputSign = -inputSign;
       continue;
     }
-    if (op == KEY_EXIT || op == KEY_MENU) {
-      gint_osmenu();
-      continue;
-    }
-    if (op == KEY_POFF) {
-      gint_poweroff(1);
-      break;
-    }
     if (op == KEY_LEFTP) {
       pileRotateUp(&p);
       visualOffset = 0;
@@ -274,6 +283,11 @@ int main() {
     if (op == KEY_IMPI) {
       pilePush(&p, 3.14159265358979323846264338);
       visualOffset = 0;
+      continue;
+    }
+    if (op == KEY_ACON && !bufferIsEmpty(&b)) {
+      bufferReset(&b);
+      inputSign = 1;
       continue;
     }
     if (op == KEY_ACON) {
