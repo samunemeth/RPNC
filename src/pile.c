@@ -55,7 +55,7 @@ void pilePush(Pile *p, double val) {
 }
 
 double pilePop(Pile *p) {
-  // WARN: Zero is popped if the pile is empty.
+  // WARN: Zero is returned if the pile is empty.
   if (p->count < 1)
     return 0;
   double tmp = p->items[0];
@@ -75,3 +75,12 @@ void pileSwapBottom(Pile *p) {
 }
 
 void pileReset(Pile *p) { p->count = 0; }
+
+char pileIsEmpty(Pile *p) { return p->count == 0; }
+
+double pilePeek(Pile *p) {
+  // WARN: Zero is returned if the pile is empty.
+  if (p->count < 1)
+    return 0;
+  return p->items[0];
+}

@@ -26,7 +26,6 @@
 #define ROWS 7
 
 // Conversion operations.
-void long2buffer(unsigned long long nb, char *b);
 void double2buffer(double nb, char *buffer);
 
 void doOp(Pile *p, unsigned char op, double r);
@@ -34,28 +33,6 @@ void display(Pile *p, Buffer *b, char inputSign);
 
 void resetBuffer(char *buffer);
 int main();
-
-// Put a long int into a string
-void long2buffer(unsigned long long nb, char *b) {
-  if (nb == 0) {
-    b[0] = '0';
-    b[1] = '\0';
-    return;
-  }
-  unsigned char r = 0;
-  while (nb > 0) {
-    b[r] = '0' + nb % 10;
-    nb = nb / 10;
-    r++;
-  }
-  char tmp;
-  for (int i = 0; i < (r) / 2; i++) {
-    tmp = b[i];
-    b[i] = b[r - 1 - i];
-    b[r - 1 - i] = tmp;
-  }
-  b[r] = '\0';
-}
 
 // Put a double into a string.
 void double2buffer(double nb, char *buffer) {
@@ -101,10 +78,10 @@ void double2buffer(double nb, char *buffer) {
       (unsigned long long)round(((1 + nb - (double)ent) * pow(10, 8)));
   char *buffer1 = malloc(TEXT_BUFFER_LENGTH * sizeof(char));
   char *buffer2 = malloc(TEXT_BUFFER_LENGTH * sizeof(char));
-  long2buffer(dec, buffer2);
+  sprintf(buffer2, "%llu", dec);
   if (buffer2[0] == '2')
     ent += 1;
-  long2buffer(ent, buffer1);
+  sprintf(buffer1, "%llu", ent);
   buffer2[0] = '.';
   sprintf(buffer, "+%s%sE%d", buffer1, buffer2, exp);
   if (sign < 0)
@@ -135,7 +112,11 @@ void doOp(Pile *p, unsigned char op, double r) {
   if (binaryOperation) {
 
     // For binary operations we have to get an extra value from the pile.
+    // If there is no extra value, we cannot carry out the operation.
+    if (pileIsEmpty(p))
+      return;
     double l = pilePop(p);
+
     switch (op) {
     case KEY_ADD:
       pilePush(p, l + r);
@@ -365,13 +346,13 @@ int main() {
       inputSign = 1;
       continue;
     }
-    if (op == KEY_EXE && bufferIsEmpty(&b) && p.count > 0) {
-      pilePush(&p, p.items[0]);
+    if (op == KEY_EXE && bufferIsEmpty(&b) && !pileIsEmpty(&p)) {
+      pilePush(&p, pilePeek(&p));
       bufferReset(&b);
       inputSign = 1;
       continue;
     }
-    if (op != 0 && bufferIsEmpty(&b) && p.count > 0) {
+    if (op != 0 && bufferIsEmpty(&b) && !pileIsEmpty(&p)) {
       doOp(&p, op, pilePop(&p));
       bufferReset(&b);
       inputSign = 1;
