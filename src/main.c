@@ -5,6 +5,7 @@
 #include <gint/std/stdio.h>
 #include <gint/std/stdlib.h>
 #include <math.h>
+#include <stdlib.h>
 
 #include "pile.c"
 
@@ -46,7 +47,6 @@ void double2buffer(double nb, char *buffer);
 void doOp(Pile *p, unsigned char op, double r);
 void display(Pile *p, char inputSign, char *inputBuffer);
 void resetBuffer(char *buffer);
-void mainLoop();
 int main();
 
 // Check whether the touch pressed is a number.
@@ -382,49 +382,59 @@ void resetBuffer(char *buffer) {
   }
 }
 
-void mainLoop() {
+int main() {
   Pile p = pileCreate(PILE_SIZE);
   char *inputBuffer = malloc(TEXT_BUFFER_LENGTH * sizeof(char));
   if (p.items == NULL || inputBuffer == NULL)
-    return;
+    return EXIT_FAILURE;
   // A number coding for the operation. 0: nothing
   unsigned char op = 0;
   // Sign of the input. 1 for plus and -1 for minus.
   char inputSign = 1;
   unsigned char inputIndex = 0;
   resetBuffer(inputBuffer);
-  while (1) {
+
+  // Main drawing and key handling block.
+  for (;;) {
+
+    // Display the new result after a key press.
     display(&p, inputSign, inputBuffer);
+
+    // Wait for a new key press. This function hangs and keeps the loop from
+    // proceeding without a key press.
     key_event_t o = getkey_opt(0b11010111, NULL);
+
+    // If the key event is a number key, add the number to the buffer.
     if (keyIsNumber(o)) {
       inputBuffer[inputIndex] = keyToNumber(o) + '0';
       inputBuffer[inputIndex + 1] = '\0';
       inputIndex++;
       continue;
     }
+
+    // Get the opcode of the key.
     op = keyToOpcode(o);
+
+    // Operations that do not need the input buffer as a number.
     if (op == KEY_DOT) {
       inputBuffer[inputIndex] = '.';
       inputBuffer[inputIndex + 1] = '\0';
       inputIndex++;
       continue;
     }
+    if (op == KEY_DEL && inputIndex > 0) {
+      inputIndex--;
+      inputBuffer[inputIndex] = '\0';
+      continue;
+    }
     if (op == KEY_DEL) {
-      if (inputIndex > 0) {
-        inputIndex--;
-        inputBuffer[inputIndex] = '\0';
-      } else {
-        pilePop(&p);
-      }
+      pilePop(&p);
       continue;
     }
     if (op == KEY_NEG) {
       inputSign = -inputSign;
-      op = 0;
       continue;
     }
-    double r = str2double(inputBuffer, inputIndex);
-    r *= inputSign;
     if (op == KEY_EXIT || op == KEY_MENU) {
       gint_osmenu();
       continue;
@@ -433,36 +443,20 @@ void mainLoop() {
       gint_poweroff(1);
       break;
     }
-    if (op == KEY_FRAC || op == KEY_LEFTP || op == KEY_RIGHTP) {
-      switch (op) {
-      case KEY_LEFTP:
-        pileRotateDown(&p);
-        break;
-      case KEY_RIGHTP:
-        pileRotateUp(&p);
-        break;
-      case KEY_FRAC:
-        pileSwapBottom(&p);
-        break;
-      }
+    if (op == KEY_LEFTP) {
+      pileRotateUp(&p);
+      continue;
+    }
+    if (op == KEY_RIGHTP) {
+      pileRotateDown(&p);
+      continue;
+    }
+    if (op == KEY_FRAC) {
+      pileSwapBottom(&p);
       continue;
     }
     if (op == KEY_IMPI) {
       pilePush(&p, 3.14159265358979323846264338);
-      continue;
-    }
-    if ((op == KEY_EXE) && (inputBuffer[0] != '\0')) {
-      pilePush(&p, r);
-      inputSign = 1;
-      resetBuffer(inputBuffer);
-      inputIndex = 0;
-      continue;
-    }
-    if ((p.count > 0) && op == KEY_EXE && (inputBuffer[0] == '\0')) {
-      pilePush(&p, p.items[0]);
-      inputSign = 1;
-      resetBuffer(inputBuffer);
-      inputIndex = 0;
       continue;
     }
     if (op == KEY_ACON) {
@@ -472,28 +466,45 @@ void mainLoop() {
       inputIndex = 0;
       continue;
     }
-    if (p.count > 0 && op != 0 && (inputBuffer[0] == '\0')) {
-      doOp(&p, op, pilePop(&p));
-      op = 0;
+
+    // Convert the current buffer to a number.
+    double r = str2double(inputBuffer, inputIndex);
+    r *= inputSign;
+
+    // Operations that might need the input buffer as a number.
+    if (op == KEY_EXE && inputBuffer[0] != '\0') {
+      pilePush(&p, r);
       inputSign = 1;
       resetBuffer(inputBuffer);
       inputIndex = 0;
       continue;
     }
-    if (op != 0 && (inputBuffer[0] != '\0')) {
+    if (op == KEY_EXE && inputBuffer[0] == '\0' && p.count > 0) {
+      pilePush(&p, p.items[0]);
+      inputSign = 1;
+      resetBuffer(inputBuffer);
+      inputIndex = 0;
+      continue;
+    }
+    if (op != 0 && inputBuffer[0] == '\0' && p.count > 0) {
+      doOp(&p, op, pilePop(&p));
+      inputSign = 1;
+      resetBuffer(inputBuffer);
+      inputIndex = 0;
+      continue;
+    }
+    if (op != 0 && inputBuffer[0] != '\0') {
       doOp(&p, op, r);
-      op = 0;
       inputSign = 1;
       resetBuffer(inputBuffer);
       inputIndex = 0;
       continue;
     }
   }
+
+  // Free up the allocated memory.
   free(inputBuffer);
   pileDestroy(&p);
-}
 
-int main() {
-  mainLoop();
   return EXIT_SUCCESS;
 }
