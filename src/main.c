@@ -1,5 +1,4 @@
 /*
-This is a simple RPN for casio CG-50. It also builds for 35+EII
 Benoît Poreaux
 */
 
@@ -17,24 +16,9 @@ Benoît Poreaux
 // The size of all the buffers that will store strings.
 #define tailleBuffer 50
 
-// If building for 90 +E
-#ifdef FXCG50
-
-#define HEIGHT 224
-#define WIDTH 396
-// The number of numbrs that can be displayed on the screen
-#define taillePile 16
-// The CG50 needs another font for the text to be readable.
-extern font_t font;
-
-// If building for 35+EII
-#else
-
 #define HEIGHT 64
 #define WIDTH 128
 #define taillePile 7
-
-#endif
 
 // Here are declared more keycodes for keys that are accessed using shift.
 #define KEY_SQRT 1  // x^0.5
@@ -616,10 +600,6 @@ void mainLoop() {
 }
 
 int main() {
-  // load the font for CG-50
-#ifdef FXCG50
-  dfont(&font);
-#endif
   mainLoop();
   return EXIT_SUCCESS;
 }
