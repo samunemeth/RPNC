@@ -24,13 +24,25 @@
     };
   };
 
-  outputs = { self, nixpkgs, fxsdk, openlibm, fxlibc, gint }:
+  outputs =
+    {
+      self,
+      nixpkgs,
+      fxsdk,
+      openlibm,
+      fxlibc,
+      gint,
+    }:
     let
-      systems = [ "x86_64-linux" "aarch64-linux" ];
+      systems = [
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
       forAllSystems = nixpkgs.lib.genAttrs systems;
     in
     {
-      packages = forAllSystems (system:
+      packages = forAllSystems (
+        system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
           py = pkgs.python3.withPackages (ps: [ ps.pillow ]);
@@ -224,18 +236,36 @@
         }
       );
 
-      devShells = forAllSystems (system:
+      devShells = forAllSystems (
+        system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          toolchain = self.packages.${system}.fxsdk-toolchain;
         in
         {
           default = pkgs.mkShell {
             packages = [
-              self.packages.${system}.fxsdk-toolchain
+              toolchain
               pkgs.cmake
               pkgs.gnumake
               (pkgs.python3.withPackages (ps: [ ps.pillow ]))
             ];
+
+            shellHook = ''
+              GCC_INC="$(sh-elf-gcc -print-file-name=include)"
+              cat > .clangd <<EOF
+              CompileFlags:
+                Add:
+                  - -DFX9860G
+                  - -I${toolchain}/sh3eb-elf/include
+                  - -I$GCC_INC
+                Remove:
+                  - -m3
+                  - -mb
+                  - -m4-nofpu
+                  - -fstrict-volatile-bitfields
+              EOF
+            '';
           };
         }
       );
