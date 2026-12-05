@@ -7,6 +7,7 @@
 #include <math.h>
 
 #include "buff.c"
+#include "disp.c"
 #include "keys.c"
 #include "pile.c"
 
@@ -15,7 +16,7 @@
 
 // TODO: Make this dynamic.
 // The maximum size of the pile.
-#define PILE_SIZE 6
+#define PILE_SIZE 24
 
 // Dimensions of the display.
 #define HEIGHT 64
@@ -28,7 +29,7 @@
 // Conversion operations.
 void double2buffer(double nb, char *buffer);
 
-void doOp(Pile *p, unsigned char op, double r);
+char doOp(Pile *p, unsigned char op, double r);
 void display(Pile *p, Buffer *b, char inputSign);
 
 void resetBuffer(char *buffer);
@@ -93,7 +94,7 @@ void double2buffer(double nb, char *buffer) {
 }
 
 // Do an operation on the given right hand side and bottom element of pile.
-void doOp(Pile *p, unsigned char op, double r) {
+char doOp(Pile *p, unsigned char op, double r) {
   double tmp;
 
   // Determine if the operation is binary or unary.
@@ -114,7 +115,7 @@ void doOp(Pile *p, unsigned char op, double r) {
     // For binary operations we have to get an extra value from the pile.
     // If there is no extra value, we cannot carry out the operation.
     if (pileIsEmpty(p))
-      return;
+      return 0;
     double l = pilePop(p);
 
     switch (op) {
@@ -150,6 +151,8 @@ void doOp(Pile *p, unsigned char op, double r) {
           pilePush(p, tmp);
       }
       break;
+    default:
+      return 0;
     }
 
   } else {
@@ -205,8 +208,12 @@ void doOp(Pile *p, unsigned char op, double r) {
       else
         pilePush(p, NAN);
       break;
+    default:
+      return 0;
     }
   }
+
+  return 1;
 }
 
 // Draw the current user input and the pile.
@@ -223,7 +230,7 @@ void display(Pile *p, Buffer *b, char inputSign) {
   }
 
   // Dividing line between user input and stack.
-  dline(0, HEIGHT - 10, 127, HEIGHT - 10, C_BLACK);
+  dhline(HEIGHT - 10, C_BLACK);
 
   // Display the pile up to 6 elements.
   char buffer[TEXT_BUFFER_LENGTH];
@@ -238,6 +245,10 @@ void display(Pile *p, Buffer *b, char inputSign) {
     }
     dtext(2, HEIGHT - (9 * i + 19), C_BLACK, buffer);
   }
+
+  // Display an arrow that indicates that there is more on the stack.
+  if (p->count > ROWS - 1)
+    dblit(upArrow, WIDTH - 8, 0, C_BLACK);
 
   // Update the display.
   dupdate();
@@ -262,8 +273,6 @@ int main() {
   Buffer b = bufferCreate(COLUMNS);
   if (b.str == NULL)
     return EXIT_FAILURE;
-
-  // Fail if the memory allocations fail.
 
   // Sign of the input. 1 for plus and -1 for minus.
   char inputSign = 1;
@@ -353,15 +362,16 @@ int main() {
       continue;
     }
     if (op != 0 && bufferIsEmpty(&b) && !pileIsEmpty(&p)) {
-      doOp(&p, op, pilePop(&p));
-      bufferReset(&b);
-      inputSign = 1;
+      double pop = pilePop(&p);
+      if (!doOp(&p, op, pop))
+        pilePush(&p, pop);
       continue;
     }
     if (op != 0 && !bufferIsEmpty(&b)) {
-      doOp(&p, op, r);
-      bufferReset(&b);
-      inputSign = 1;
+      if (doOp(&p, op, r)) {
+        bufferReset(&b);
+        inputSign = 1;
+      }
       continue;
     }
   }

@@ -1,6 +1,5 @@
-# RPN
-a RPN for casio graph 90 + E // CG-50 calculator
+# Commands
 
-
-In order to build this, you need to be on linux, and have the fxsdk, gint and a sh4 compiler, which you can find on planet-casio.com 
-Run fxsdk build-cg && fxsdk build-fx
+nix develop
+nix build -L && ls -lh ./result/RPNC.g1a
+sudo ../cahute/result/bin/p7 send ./result/RPNC.g1a -f
