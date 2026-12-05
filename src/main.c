@@ -1,7 +1,3 @@
-/*
-    Benoît Poreaux
-*/
-
 #include <gint/bfile.h>
 #include <gint/display.h>
 #include <gint/gint.h>
@@ -10,12 +6,14 @@
 #include <gint/std/stdlib.h>
 #include <math.h>
 
+#include "pile.c"
+
 // The size of all the buffers that will store strings.
 // This is the maximum width of the display +1 for the null terminator.
 #define TEXT_BUFFER_LENGTH 22
 
-// The size of the pile. This includes the user input buffer.
-#define MAX_PILE 7
+// The maximum size of the pile.
+#define PILE_SIZE 6
 
 // Dimensions of the display.
 #define HEIGHT 64
@@ -35,31 +33,18 @@
 #define KEY_IMPI 0xBA // Pi, 3.14159265359...
 #define KEY_POFF 0xBB // Power Off
 
-// TODO: Why the FUCK is the pile 1 indexed?
-
 // Operations on key codes.
 char keyToNumber(key_event_t o);
 char keyIsNumber(key_event_t o);
-uint keyToOpcode(key_event_t event);
+unsigned char keyToOpcode(key_event_t event);
 
 // Conversion operations.
 double str2double(char *str, int len);
 void long2buffer(unsigned long long nb, char *b);
 void double2buffer(double nb, char *buffer);
 
-// Pile operations.
-void pileRotateDown(double *pile, char t);
-void pileRotateUp(double *pile, char t);
-void pileShiftUp(double *pile);
-void pileReset(double *pile);
-void pileSwapBottom(double *pile);
-void pilePush(double val, double *pile);
-
-void PileSwitchRotations(double *pile, int op, unsigned char lastDisplayed);
-void doOp(double nb1, double nb2, unsigned char op, double *pile, char NEntered,
-          unsigned char *lastDisplayed);
-void dispPile(double *pile, char lastDisplayed, char signeInput,
-              char *bufferInput);
+void doOp(Pile *p, unsigned char op, double r);
+void display(Pile *p, char inputSign, char *inputBuffer);
 void resetBuffer(char *buffer);
 void mainLoop();
 int main();
@@ -110,7 +95,7 @@ char keyToNumber(key_event_t event) {
 }
 
 // Returns the code for the key pressed taking into account shift modifiers.
-uint keyToOpcode(key_event_t event) {
+unsigned char keyToOpcode(key_event_t event) {
   if (event.shift) {
     switch (event.key) {
     case KEY_SQUARE:
@@ -244,180 +229,121 @@ void double2buffer(double nb, char *buffer) {
   buffer2 = NULL;
 }
 
-void pileRotateDown(double *pile, char t) {
-  double tmp = pile[1];
-  for (int i = 1; i < t - 1; i++) {
-    pile[i] = pile[i + 1];
-  }
-  pile[t - 1] = tmp;
-}
+// Do an operation on the given right hand side and bottom element of pile.
+void doOp(Pile *p, unsigned char op, double r) {
+  double tmp;
 
-void pileRotateUp(double *pile, char t) {
-  double tmp = pile[t - 1];
-  for (int i = t - 1; i > 1; i--) {
-    pile[i] = pile[i - 1];
+  // Determine if the operation is binary or unary.
+  char binaryOperation = 0;
+  switch (op) {
+  case KEY_ADD:
+  case KEY_SUB:
+  case KEY_MUL:
+  case KEY_DIV:
+  case KEY_POWER:
+  case KEY_EXP:
+  case KEY_ROTN:
+    binaryOperation = 1;
   }
-  pile[1] = tmp;
-}
 
-void pileShiftUp(double *pile) {
-  for (int i = MAX_PILE - 1; i > 1; i--) {
-    pile[i] = pile[i - 1];
-  }
-  pile[1] = 0.0;
-}
+  if (binaryOperation) {
 
-void pileSwapBottom(double *pile) {
-  double tmp = pile[1];
-  pile[1] = pile[2];
-  pile[2] = tmp;
-}
-
-void pileReset(double *pile) {
-  for (int i = 0; i < MAX_PILE; i++) {
-    pile[i] = 0.0;
-  }
-}
-
-void pilePush(double val, double *pile) {
-  // add i in the pile
-  for (unsigned char j = MAX_PILE - 2; j > 0; j--) {
-    pile[j + 1] = pile[j];
-  }
-  pile[1] = val;
-}
-
-void PileSwitchRotations(double *pile, int op, unsigned char lastDisplayed) {
-  if (op == KEY_LEFTP) {
-    pileRotateDown(pile, lastDisplayed);
-    return;
-  }
-  if (op == KEY_RIGHTP) {
-    pileRotateUp(pile, lastDisplayed);
-    return;
-  }
-  if (op == KEY_FRAC && lastDisplayed > 2) {
-    pileSwapBottom(pile);
-    return;
-  }
-}
-
-void doOp(double nb1, double nb2, unsigned char op, double *pile, char NEntered,
-          unsigned char *lastDisplayed) {
-  char m = 1;
-  if (op == KEY_ADD && (NEntered || (*lastDisplayed) > 2))
-    pile[1] = nb2 + nb1;
-  else if (op == KEY_SUB && (NEntered || (*lastDisplayed) > 2))
-    pile[1] = nb2 - nb1;
-  else if (op == KEY_MUL && (NEntered || (*lastDisplayed) > 2))
-    pile[1] = nb2 * nb1;
-  else if (op == KEY_DIV && (NEntered || (*lastDisplayed) > 2))
-    if (nb1 != 0.0)
-      pile[1] = nb2 / nb1;
-    else
-      pile[1] = NAN;
-  else if (op == KEY_POWER && (NEntered || (*lastDisplayed) > 2))
-    pile[1] = pow(nb2, nb1);
-  else if (op == KEY_EXP && (NEntered || (*lastDisplayed) > 2)) {
-    pile[1] = nb2 * pow(10, nb1);
-  } else if (op == KEY_ROTN && (NEntered || (*lastDisplayed) > 2))
-    if (nb2 >= 0)
-      pile[1] = pow(nb2, 1. / nb1);
-    else {
-      pile[1] = -pow(-nb2, 1. / nb1);
-      if ((pow(pile[1], nb1) * nb2) < 0)
-        pile[1] = NAN;
+    // For binary operations we have to get an extra value from the pile.
+    double l = pilePop(p);
+    switch (op) {
+    case KEY_ADD:
+      pilePush(p, l + r);
+      break;
+    case KEY_SUB:
+      pilePush(p, l - r);
+      break;
+    case KEY_MUL:
+      pilePush(p, l * r);
+      break;
+    case KEY_DIV:
+      if (r != 0.0)
+        pilePush(p, l / r);
+      else
+        pilePush(p, NAN);
+      break;
+    case KEY_POWER:
+      pilePush(p, pow(l, r));
+      break;
+    case KEY_EXP:
+      pilePush(p, l * pow(10, r));
+      break;
+    case KEY_ROTN:
+      if (l >= 0)
+        pilePush(p, pow(l, 1. / r));
+      else {
+        tmp = -pow(-l, 1. / r);
+        if ((pow(tmp, r) * l) < 0)
+          pilePush(p, NAN);
+        else
+          pilePush(p, tmp);
+      }
+      break;
     }
-  else if (op == KEY_SIN) {
-    if (NEntered)
-      pileShiftUp(pile);
-    pile[1] = sin(nb1);
-    m = 0;
-  } else if (op == KEY_COS) {
-    if (NEntered)
-      pileShiftUp(pile);
-    pile[1] = cos(nb1);
-    m = 0;
-  } else if (op == KEY_TAN) {
-    if (NEntered)
-      pileShiftUp(pile);
-    pile[1] = tan(nb1);
-    m = 0;
-  } else if (op == KEY_SQUARE) {
-    if (NEntered)
-      pileShiftUp(pile);
-    pile[1] = nb1 * nb1;
-    m = 0;
-  } else if (op == KEY_LOG) {
-    if (NEntered)
-      pileShiftUp(pile);
-    pile[1] = log10(nb1);
 
-    m = 0;
-  } else if (op == KEY_LN) {
-    if (NEntered)
-      pileShiftUp(pile);
-    pile[1] = log(nb1);
-    m = 0;
-  } else if (op == KEY_SQRT) {
-    if (NEntered)
-      pileShiftUp(pile);
-    pile[1] = pow(nb1, 0.5);
-
-    m = 0;
-  } else if (op == KEY_10PX) {
-    if (NEntered)
-      pileShiftUp(pile);
-    pile[1] = pow(10, nb1);
-    m = 0;
-  } else if (op == KEY_EXPO) {
-    if (NEntered)
-      pileShiftUp(pile);
-    pile[1] = pow(2.71828182846, nb1);
-    m = 0;
-  } else if (op == KEY_ASIN) {
-    if (NEntered)
-      pileShiftUp(pile);
-    pile[1] = asin(nb1);
-    m = 0;
-  } else if (op == KEY_ACOS) {
-    if (NEntered)
-      pileShiftUp(pile);
-    pile[1] = acos(nb1);
-    m = 0;
-  } else if (op == KEY_ATAN) {
-    if (NEntered)
-      pileShiftUp(pile);
-    pile[1] = atan(nb1);
-    m = 0;
-  } else if (op == KEY_ROT3) {
-    if (NEntered)
-      pileShiftUp(pile);
-    pile[1] = pow(fabs(nb1), 1.0 / 3);
-    if (nb1 < 0)
-      pile[1] *= -1;
-    m = 0;
-  } else if (op == KEY_INVE) {
-    if (NEntered)
-      pileShiftUp(pile);
-    pile[1] = 1. / nb1;
-    m = 0;
   } else {
-    m = 0;
-  }
-  if (m && (!NEntered)) {
-    for (int j = 2; j < MAX_PILE - 1; j++)
-      pile[j] = pile[j + 1];
-  }
-  if (m == 0 && NEntered) {
-    (*lastDisplayed)++;
-  } else if ((!NEntered) && m && (*(lastDisplayed) > 2)) {
-    (*lastDisplayed)--;
+
+    // For unary function we can always just use the given value and push at the
+    // end to the pile.
+    switch (op) {
+    case KEY_SIN:
+      pilePush(p, sin(r));
+      break;
+    case KEY_COS:
+      pilePush(p, cos(r));
+      break;
+    case KEY_TAN:
+      pilePush(p, tan(r));
+      break;
+    case KEY_SQUARE:
+      pilePush(p, r * r);
+      break;
+    case KEY_LOG:
+      pilePush(p, log10(r));
+      break;
+    case KEY_LN:
+      pilePush(p, log(r));
+      break;
+    case KEY_SQRT:
+      pilePush(p, pow(r, 0.5));
+      break;
+    case KEY_10PX:
+      pilePush(p, pow(10, r));
+      break;
+    case KEY_EXPO:
+      pilePush(p, pow(2.71828182846, r));
+      break;
+    case KEY_ASIN:
+      pilePush(p, asin(r));
+      break;
+    case KEY_ACOS:
+      pilePush(p, acos(r));
+      break;
+    case KEY_ATAN:
+      pilePush(p, atan(r));
+      break;
+    case KEY_ROT3:
+      tmp = pow(fabs(r), 1.0 / 3);
+      if (r < 0)
+        tmp *= -1;
+      pilePush(p, tmp);
+      break;
+    case KEY_INVE:
+      if (r != 0.0)
+        pilePush(p, 1. / r);
+      else
+        pilePush(p, NAN);
+      break;
+    }
   }
 }
 
 // Draw the current user input and the pile.
-void dispPile(double *pile, char t, char inputSign, char *inputBuffer) {
+void display(Pile *p, char inputSign, char *inputBuffer) {
 
   // Clear the display.
   dclear(C_WHITE);
@@ -432,21 +358,18 @@ void dispPile(double *pile, char t, char inputSign, char *inputBuffer) {
   // Dividing line between user input and stack.
   dline(0, HEIGHT - 10, 127, HEIGHT - 10, C_BLACK);
 
-  // Display the pile up to a point.
+  // Display the pile up to 6 elements.
   char buffer[TEXT_BUFFER_LENGTH];
-  for (int i = 1; i < MAX_PILE; i++) {
-    if (i < t) {
-
-      if (pile[i] == pile[i]) {
-        double2buffer(pile[i], buffer);
-      } else {
-        buffer[0] = 'N';
-        buffer[1] = 'A';
-        buffer[2] = 'N';
-        buffer[3] = '\0';
-      }
-      dtext(2, HEIGHT - (9 * (i + 1) + 1), C_BLACK, buffer);
+  for (int i = 0; i < p->count && i < 6; i++) {
+    if (p->items[i] == p->items[i]) {
+      double2buffer(p->items[i], buffer);
+    } else {
+      buffer[0] = 'N';
+      buffer[1] = 'A';
+      buffer[2] = 'N';
+      buffer[3] = '\0';
     }
+    dtext(2, HEIGHT - (9 * i + 19), C_BLACK, buffer);
   }
 
   // Update the display.
@@ -460,67 +383,48 @@ void resetBuffer(char *buffer) {
 }
 
 void mainLoop() {
-  double *pile = malloc(MAX_PILE * sizeof(double));
-  char *bufferInput = malloc(TEXT_BUFFER_LENGTH * sizeof(char));
-  if (pile == NULL || bufferInput == NULL)
+  Pile p = pileCreate(PILE_SIZE);
+  char *inputBuffer = malloc(TEXT_BUFFER_LENGTH * sizeof(char));
+  if (p.items == NULL || inputBuffer == NULL)
     return;
-  for (int i = 0; i < MAX_PILE; i++) {
-    pile[i] = 0;
-  }
   // A number coding for the operation. 0: nothing
   unsigned char op = 0;
-  // Has a number been entered since the last calculation or EXE?
-  char NEntered = 0;
   // Sign of the input. 1 for plus and -1 for minus.
-  char signeInput = 1;
-  unsigned char itInput = 0;
-  resetBuffer(bufferInput);
-  unsigned char lastDisplayed = 1;
+  char inputSign = 1;
+  unsigned char inputIndex = 0;
+  resetBuffer(inputBuffer);
   while (1) {
-    dispPile(pile, lastDisplayed, signeInput, bufferInput);
-    op = 0;
-    key_event_t o;
-    // The event of the key pressed goes into o. KEY_MENU does not call
-    // gint_os_menu
-    o = getkey_opt(0b11010111, NULL);
+    display(&p, inputSign, inputBuffer);
+    key_event_t o = getkey_opt(0b11010111, NULL);
     if (keyIsNumber(o)) {
-      bufferInput[itInput] = keyToNumber(o) + '0';
-      bufferInput[itInput + 1] = '\0';
-      itInput++;
+      inputBuffer[inputIndex] = keyToNumber(o) + '0';
+      inputBuffer[inputIndex + 1] = '\0';
+      inputIndex++;
       continue;
     }
-    // op is the value of the operation
     op = keyToOpcode(o);
     if (op == KEY_DOT) {
-      bufferInput[itInput] = '.';
-      bufferInput[itInput + 1] = '\0';
-      itInput++;
+      inputBuffer[inputIndex] = '.';
+      inputBuffer[inputIndex + 1] = '\0';
+      inputIndex++;
       continue;
     }
     if (op == KEY_DEL) {
-      if (itInput > 0) {
-        itInput--;
-        bufferInput[itInput] = '\0';
-      } else if (lastDisplayed > 1) {
-        for (int c = 1; c <= lastDisplayed; c++) {
-          pile[c] = pile[c + 1];
-        }
-        pile[lastDisplayed] = 0;
-        lastDisplayed--;
+      if (inputIndex > 0) {
+        inputIndex--;
+        inputBuffer[inputIndex] = '\0';
+      } else {
+        pilePop(&p);
       }
       continue;
     }
     if (op == KEY_NEG) {
-      signeInput = -signeInput;
+      inputSign = -inputSign;
       op = 0;
       continue;
     }
-    pile[0] = str2double(bufferInput, itInput);
-    pile[0] *= signeInput;
-    if (itInput > 0)
-      NEntered = 1;
-    else
-      NEntered = 0;
+    double r = str2double(inputBuffer, inputIndex);
+    r *= inputSign;
     if (op == KEY_EXIT || op == KEY_MENU) {
       gint_osmenu();
       continue;
@@ -530,66 +434,63 @@ void mainLoop() {
       break;
     }
     if (op == KEY_FRAC || op == KEY_LEFTP || op == KEY_RIGHTP) {
-      PileSwitchRotations(pile, op, lastDisplayed);
+      switch (op) {
+      case KEY_LEFTP:
+        pileRotateDown(&p);
+        break;
+      case KEY_RIGHTP:
+        pileRotateUp(&p);
+        break;
+      case KEY_FRAC:
+        pileSwapBottom(&p);
+        break;
+      }
       continue;
     }
     if (op == KEY_IMPI) {
-      pilePush(3.14159265358979323846264338, pile);
-      lastDisplayed++;
+      pilePush(&p, 3.14159265358979323846264338);
       continue;
     }
-    if ((op == KEY_EXE) && (bufferInput[0] != '\0')) {
-      pilePush(pile[0], pile);
-      pile[0] = 0;
-      NEntered = 0;
-      signeInput = 1;
-      if (lastDisplayed < MAX_PILE)
-        lastDisplayed++;
-      resetBuffer(bufferInput);
-      itInput = 0;
+    if ((op == KEY_EXE) && (inputBuffer[0] != '\0')) {
+      pilePush(&p, r);
+      inputSign = 1;
+      resetBuffer(inputBuffer);
+      inputIndex = 0;
       continue;
     }
-    if ((lastDisplayed >= 2) && op == KEY_EXE && (bufferInput[0] == '\0')) {
-      pilePush(pile[1], pile);
-      pile[0] = 0;
-      NEntered = 0;
-      signeInput = 1;
-      if (lastDisplayed < MAX_PILE)
-        lastDisplayed++;
-      resetBuffer(bufferInput);
-      itInput = 0;
+    if ((p.count > 0) && op == KEY_EXE && (inputBuffer[0] == '\0')) {
+      pilePush(&p, p.items[0]);
+      inputSign = 1;
+      resetBuffer(inputBuffer);
+      inputIndex = 0;
       continue;
     }
     if (op == KEY_ACON) {
-      pileReset(pile);
-      lastDisplayed = 1;
-      resetBuffer(bufferInput);
-      signeInput = 1;
-      itInput = 0;
+      pileReset(&p);
+      resetBuffer(inputBuffer);
+      inputSign = 1;
+      inputIndex = 0;
       continue;
     }
-    if ((lastDisplayed >= 2) && op != 0 && (bufferInput[0] == '\0')) {
-      doOp(pile[1], pile[2], op, pile, NEntered, &lastDisplayed);
+    if (p.count > 0 && op != 0 && (inputBuffer[0] == '\0')) {
+      doOp(&p, op, pilePop(&p));
       op = 0;
-      NEntered = 0;
-      signeInput = 1;
-      resetBuffer(bufferInput);
-      itInput = 0;
+      inputSign = 1;
+      resetBuffer(inputBuffer);
+      inputIndex = 0;
       continue;
     }
-    if ((lastDisplayed >= 1) && op != 0 && (bufferInput[0] != '\0')) {
-      doOp(pile[0], pile[1], op, pile, NEntered, &lastDisplayed);
+    if (op != 0 && (inputBuffer[0] != '\0')) {
+      doOp(&p, op, r);
       op = 0;
-      NEntered = 0;
-      pile[0] = 0;
-      signeInput = 1;
-      resetBuffer(bufferInput);
-      itInput = 0;
+      inputSign = 1;
+      resetBuffer(inputBuffer);
+      inputIndex = 0;
       continue;
     }
   }
-  free(bufferInput);
-  free(pile);
+  free(inputBuffer);
+  pileDestroy(&p);
 }
 
 int main() {
