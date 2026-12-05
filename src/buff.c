@@ -13,7 +13,10 @@ typedef struct {
 typedef struct {
   unsigned int digitsBeforeSci;
   unsigned int fractionDigits;
+  unsigned int wholeDigitsBeforeSci;
   char displayPositiveSign;
+  char omitMantissaForWhole;
+  char showRedundantExponent;
 } NumberStyle;
 
 Buffer bufferCreate(unsigned int capacity) {
@@ -75,8 +78,8 @@ double bufferToDouble(Buffer *b) {
   // reduces the size of the executable by about 20KiB.
   double res = 0;
   char ent = 1;
-  char exp = 0;
-  for (int i = 0; i < b->length - 1; i++) {
+  int exp = 0;
+  for (unsigned int i = 0; i < b->length - 1; i++) {
     if (b->str[i] == '.') {
       ent = 0;
       continue;
@@ -94,20 +97,26 @@ double bufferToDouble(Buffer *b) {
 }
 
 // Append a long integer to the buffer.
-void bufferAppendLong(Buffer *b, unsigned long long val) {
+void bufferAppendLong(Buffer *b, unsigned long long val, unsigned int padTo,
+                      char padWith) {
   if (val == 0) {
-    bufferAdd(b, 0);
+    for (unsigned int i = 0; i + 1 < padTo; i++)
+      bufferAdd(b, padWith);
+    bufferAdd(b, '0');
     return;
   }
-  int o = b->length - 1;
-  int r = 0;
-  for (; val > 0;) {
+  unsigned int o = b->length - 1;
+  unsigned int r = 0;
+  for (; val > 0; r++) {
     bufferAdd(b, '0' + val % 10);
     val = val / 10;
-    r++;
   }
+
+  for (; r < padTo; r++)
+    bufferAdd(b, padWith);
+
   char tmp;
-  for (int i = 0; i < r / 2; i++) {
+  for (unsigned int i = 0; i < r / 2; i++) {
     tmp = b->str[o + i];
     b->str[o + i] = b->str[o + r - 1 - i];
     b->str[o + r - 1 - i] = tmp;
@@ -119,6 +128,19 @@ void bufferAppendDouble(Buffer *b, double val, NumberStyle *style) {
 
   char sign = (val > 0) - (val < 0);
   val = fabs(val);
+
+  if (sign < 0)
+    bufferAdd(b, '-');
+  else if (style->displayPositiveSign)
+    bufferAdd(b, '+');
+  else
+    bufferAdd(b, ' ');
+
+  if (round(val) == val && style->omitMantissaForWhole &&
+      val / pow(10, style->wholeDigitsBeforeSci) < 1) {
+    bufferAppendLong(b, (unsigned long long)val, 21 - 2, ' ');
+    return;
+  }
 
   int exp = 0;
   if (val >= pow(10, style->digitsBeforeSci)) {
@@ -146,32 +168,29 @@ void bufferAppendDouble(Buffer *b, double val, NumberStyle *style) {
   unsigned long long scale = pow(10, style->fractionDigits);
   unsigned long long ent = val;
   unsigned long long dec = round((1 + val - (double)ent) * scale);
-  // Roll over the rounding of the mantissa.
-  if (dec / (2 * scale) > 0)
-    ent++;
 
-  if (sign < 0)
-    bufferAdd(b, '-');
-  else if (style->displayPositiveSign)
-    bufferAdd(b, '+');
-  else
-    bufferAdd(b, ' ');
-  bufferAppendLong(b, ent);
+  // Roll over the rounding of the mantissa.
+  if (dec / (2 * scale) > 0) {
+    if (ent == 9) {
+      ent = 1;
+      exp++;
+    } else {
+      ent++;
+    }
+  }
+
+  bufferAppendLong(b, ent, 0, 0);
   int point = b->length - 1;
-  bufferAppendLong(b, dec);
+  bufferAppendLong(b, dec, 0, 0);
   b->str[point] = '.';
 
-  // BUG: Type in 99999999999 and then take the inverse. The rollover of the
-  // > rounding of the mantissa result in 10 on the left side of the dot while
-  // > it should be 1.
-
-  if (exp == 0)
+  if (exp == 0 && !style->showRedundantExponent)
     return;
-  if (exp > 0) {
+  if (exp >= 0) {
     bufferAppend(b, "e+");
-    bufferAppendLong(b, exp);
+    bufferAppendLong(b, exp, 2, '0');
   } else if (exp < 0) {
     bufferAppend(b, "e-");
-    bufferAppendLong(b, abs(exp));
+    bufferAppendLong(b, abs(exp), 2, '0');
   }
 }

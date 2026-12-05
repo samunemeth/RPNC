@@ -11,14 +11,6 @@
 #include "keys.c"
 #include "pile.c"
 
-// Control how many digits of the numbers are displayed
-#define DIGITS_BEFORE_SCI 9
-#define FRACTIONAL_DIGITS 8
-
-// TODO: Make this dynamic.
-// The maximum size of the pile.
-#define PILE_SIZE 24
-
 // Dimensions of the display.
 #define HEIGHT 64
 #define WIDTH 128
@@ -151,7 +143,8 @@ char doOp(Pile *p, unsigned char op, double r) {
 }
 
 // Draw the current user input and the pile.
-void display(Pile *p, Buffer *b, char inputSign, NumberStyle *style) {
+void display(Pile *p, Buffer *b, char inputSign, NumberStyle *style,
+             unsigned int offset) {
 
   // Clear the display.
   dclear(C_WHITE);
@@ -159,20 +152,20 @@ void display(Pile *p, Buffer *b, char inputSign, NumberStyle *style) {
   // Display the input buffer at the bottom.
   if (inputSign == -1)
     dprint(2, HEIGHT - 7, C_BLACK, "-%s", b->str);
-  else if (style->displayPositiveSign)
+  else if (style->displayPositiveSign && !bufferIsEmpty(b))
     dprint(2, HEIGHT - 7, C_BLACK, "+%s", b->str);
   else
-    dprint(2, HEIGHT - 7, C_BLACK, " %s", b->str);
+    dprint(2, HEIGHT - 7, C_BLACK, ":%s", b->str);
 
   // Dividing line between user input and stack.
   dhline(HEIGHT - 10, C_BLACK);
 
-  // Display the pile up to 6 elements.
-  Buffer t = bufferCreate(COLUMNS + 1);
-  for (int i = 0; i < p->count && i < ROWS - 1; i++) {
+  // Display the pile up to 6 elements. We leave the last column empty.
+  Buffer t = bufferCreate(COLUMNS);
+  for (int i = 0; i + offset < p->count && i < ROWS - 1; i++) {
     bufferReset(&t);
-    if (p->items[i] == p->items[i]) {
-      bufferAppendDouble(&t, p->items[i], style);
+    if (p->items[i + offset] == p->items[i + offset]) {
+      bufferAppendDouble(&t, p->items[i + offset], style);
     } else {
       bufferAppend(&t, "NAN");
     }
@@ -180,8 +173,10 @@ void display(Pile *p, Buffer *b, char inputSign, NumberStyle *style) {
   }
 
   // Display an arrow that indicates that there is more on the stack.
-  if (p->count > ROWS - 1)
+  if (p->count > ROWS - 1 + offset)
     dblit(upArrow, WIDTH - 8, 0, C_BLACK);
+  if (offset > 0)
+    dblit(downArrow, WIDTH - 8, HEIGHT - 20, C_BLACK);
 
   // Update the display.
   dupdate();
@@ -190,7 +185,7 @@ void display(Pile *p, Buffer *b, char inputSign, NumberStyle *style) {
 int main() {
 
   // Create a pile of predefined size.
-  Pile p = pileCreate(PILE_SIZE);
+  Pile p = pileCreate();
   if (p.items == NULL)
     return EXIT_FAILURE;
 
@@ -202,19 +197,25 @@ int main() {
     return EXIT_FAILURE;
 
   NumberStyle style = {
-      .digitsBeforeSci = 9,
-      .fractionDigits = 8,
+      .digitsBeforeSci = 1,
+      .fractionDigits = 13,
+      .wholeDigitsBeforeSci = 20,
       .displayPositiveSign = 1,
+      .omitMantissaForWhole = 0,
+      .showRedundantExponent = 1,
   };
 
   // Sign of the input. 1 for plus and -1 for minus.
   char inputSign = 1;
 
+  // The visual offset of the stack when viewing further back items.
+  unsigned int visualOffset = 0;
+
   // Main drawing and key handling block.
   for (;;) {
 
     // Display the new result after a key press.
-    display(&p, &b, inputSign, &style);
+    display(&p, &b, inputSign, &style, visualOffset);
 
     // Wait for a new key press. This function hangs and keeps the loop from
     // proceeding without a key press.
@@ -240,6 +241,7 @@ int main() {
     }
     if (op == KEY_DEL) {
       pilePop(&p);
+      visualOffset = 0;
       continue;
     }
     if (op == KEY_NEG) {
@@ -256,28 +258,47 @@ int main() {
     }
     if (op == KEY_LEFTP) {
       pileRotateUp(&p);
+      visualOffset = 0;
       continue;
     }
     if (op == KEY_RIGHTP) {
       pileRotateDown(&p);
+      visualOffset = 0;
       continue;
     }
     if (op == KEY_FRAC) {
       pileSwapBottom(&p);
+      visualOffset = 0;
       continue;
     }
     if (op == KEY_IMPI) {
       pilePush(&p, 3.14159265358979323846264338);
+      visualOffset = 0;
       continue;
     }
     if (op == KEY_ACON) {
       pileReset(&p);
       bufferReset(&b);
       inputSign = 1;
+      visualOffset = 0;
       continue;
     }
     if (op == KEY_ARROW) {
       style.displayPositiveSign = 1 - style.displayPositiveSign;
+      continue;
+    }
+    if (op == KEY_FD) {
+      style.omitMantissaForWhole = 1 - style.omitMantissaForWhole;
+      continue;
+    }
+    if (op == KEY_UP) {
+      if (visualOffset + ROWS - 1 < p.count)
+        visualOffset++;
+      continue;
+    }
+    if (op == KEY_DOWN) {
+      if (visualOffset > 0)
+        visualOffset--;
       continue;
     }
 
@@ -290,18 +311,21 @@ int main() {
       pilePush(&p, r);
       bufferReset(&b);
       inputSign = 1;
+      visualOffset = 0;
       continue;
     }
     if (op == KEY_EXE && bufferIsEmpty(&b) && !pileIsEmpty(&p)) {
       pilePush(&p, pilePeek(&p));
       bufferReset(&b);
       inputSign = 1;
+      visualOffset = 0;
       continue;
     }
     if (op != 0 && bufferIsEmpty(&b) && !pileIsEmpty(&p)) {
       double pop = pilePop(&p);
       if (!doOp(&p, op, pop))
         pilePush(&p, pop);
+      visualOffset = 0;
       continue;
     }
     if (op != 0 && !bufferIsEmpty(&b)) {
@@ -309,6 +333,7 @@ int main() {
         bufferReset(&b);
         inputSign = 1;
       }
+      visualOffset = 0;
       continue;
     }
   }
