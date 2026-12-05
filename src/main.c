@@ -1,5 +1,5 @@
 /*
-Benoît Poreaux
+    Benoît Poreaux
 */
 
 #include <gint/bfile.h>
@@ -9,9 +9,6 @@ Benoît Poreaux
 #include <gint/std/stdio.h>
 #include <gint/std/stdlib.h>
 #include <math.h>
-
-#define False 0
-#define True 1
 
 // The size of all the buffers that will store strings.
 #define tailleBuffer 50
@@ -55,8 +52,6 @@ void dispPile(double *pile, char lastDisplayed, char signeInput,
               char *bufferInput);
 uint findKey(key_event_t event);
 void resetBuffer(char *buffer);
-void writePileInFS(double *pile, unsigned char *lastDisplayed);
-void readPileInFS(double *pile, unsigned char *lastDisplayed);
 void mainLoop();
 int main();
 
@@ -87,13 +82,13 @@ char ev2nb(key_event_t o) {
 
 double str2double(char *str, int len) {
   double o = 0;
-  char ent = True;
+  char ent = 1;
   char exp = 0;
   for (int i = 0; i < len; i++) {
     if (str[i] == '\0')
       break;
     if (str[i] == '.') {
-      ent = False;
+      ent = 0;
       continue;
     } else {
       if (ent) {
@@ -253,8 +248,8 @@ char numberPressed(key_event_t o) {
   if ((e == KEY_1) || (e == KEY_2) || (e == KEY_3) || (e == KEY_4) ||
       (e == KEY_5) || (e == KEY_6) || (e == KEY_7) || (e == KEY_8) ||
       (e == KEY_9) || (e == KEY_0))
-    return True;
-  return False;
+    return 1;
+  return 0;
 }
 
 void doOp(double nb1, double nb2, unsigned char op, double *pile, char NEntered,
@@ -438,36 +433,6 @@ void resetBuffer(char *buffer) {
   }
 }
 
-void writePileInFS(double *pile, unsigned char *lastDisplayed) {
-  // No need to check if the file exists, it was created when the add in was
-  // launched.
-
-  static const uint16_t *path = u"\\\\fls0\\.RPN.sav";
-  int fd = BFile_Open(path, BFile_WriteOnly);
-  BFile_Write(fd, pile, sizeof(double) * taillePile);
-  BFile_Write(fd, lastDisplayed, sizeof(char) + 1);
-  BFile_Close(fd);
-}
-
-void readPileInFS(double *pile, unsigned char *lastDisplayed) {
-  struct BFile_FileInfo fileInfo;
-  int handle;
-  uint16_t foundpath[30];
-  int size = sizeof(double) * taillePile + sizeof(char) + 1;
-  int fd;
-  static const uint16_t *filepath = u"\\\\fls0\\.RPN.sav";
-  char checkfile = BFile_FindFirst(filepath, &handle, foundpath, &fileInfo);
-  BFile_FindClose(handle);
-  if (checkfile == -1)
-    BFile_Create(filepath, BFile_File, &size);
-  else {
-    fd = BFile_Open(filepath, BFile_ReadOnly);
-    BFile_Read(fd, pile, sizeof(double) * taillePile, 0);
-    BFile_Read(fd, lastDisplayed, sizeof(char), sizeof(double) * taillePile);
-    BFile_Close(fd);
-  }
-}
-
 void mainLoop() {
   double *pile = malloc(taillePile * sizeof(double));
   char *bufferInput = malloc(tailleBuffer * sizeof(char));
@@ -479,13 +444,12 @@ void mainLoop() {
   // A number coding for the operation. 0: nothing
   unsigned char op = 0;
   // Has a number been entered since the last calculation or EXE?
-  char NEntered = False;
+  char NEntered = 0;
   // Sign of the input. 1 for plus and -1 for minus.
   char signeInput = 1;
   unsigned char itInput = 0;
   resetBuffer(bufferInput);
   unsigned char lastDisplayed = 1;
-  gint_world_switch(GINT_CALL(readPileInFS, pile, &lastDisplayed));
   while (1) {
     dispPile(pile, lastDisplayed, signeInput, bufferInput);
     op = 0;
@@ -532,9 +496,8 @@ void mainLoop() {
     else
       NEntered = 0;
     if (op == KEY_EXIT || op == KEY_MENU) {
-      // gint_osmenu();
-      gint_world_switch(GINT_CALL(writePileInFS, pile, &lastDisplayed));
-      break;
+      gint_osmenu();
+      continue;
     }
     if (op == KEY_FRAC || op == KEY_LEFTP || op == KEY_RIGHTP) {
       PileSwitchRotations(pile, op, lastDisplayed);
@@ -548,7 +511,7 @@ void mainLoop() {
     if ((op == KEY_EXE) && (bufferInput[0] != '\0')) {
       addNumber(pile[0], pile);
       pile[0] = 0;
-      NEntered = False;
+      NEntered = 0;
       signeInput = 1;
       if (lastDisplayed < taillePile)
         lastDisplayed++;
@@ -559,7 +522,7 @@ void mainLoop() {
     if ((lastDisplayed >= 2) && op == KEY_EXE && (bufferInput[0] == '\0')) {
       addNumber(pile[1], pile);
       pile[0] = 0;
-      NEntered = False;
+      NEntered = 0;
       signeInput = 1;
       if (lastDisplayed < taillePile)
         lastDisplayed++;
@@ -578,7 +541,7 @@ void mainLoop() {
     if ((lastDisplayed >= 2) && op != 0 && (bufferInput[0] == '\0')) {
       doOp(pile[1], pile[2], op, pile, NEntered, &lastDisplayed);
       op = 0;
-      NEntered = False;
+      NEntered = 0;
       signeInput = 1;
       resetBuffer(bufferInput);
       itInput = 0;
@@ -587,7 +550,7 @@ void mainLoop() {
     if ((lastDisplayed >= 1) && op != 0 && (bufferInput[0] != '\0')) {
       doOp(pile[0], pile[1], op, pile, NEntered, &lastDisplayed);
       op = 0;
-      NEntered = False;
+      NEntered = 0;
       pile[0] = 0;
       signeInput = 1;
       resetBuffer(bufferInput);
