@@ -43,6 +43,8 @@ nvim $GINT_HEADERS
   - [Planèt Casio](https://www.planet-casio.com/Fr)
   - [`BenoitP1403/RPN`](https://github.com/BenoitP1403/RPN)
   - [Font: Kirby Super Star Spring Breeze](https://fontstruct.com/fontstructions/show/2978273/kirby-super-star-spring-breeze)
+  - [Cahute](https://github.com/cahute/cahute)
+  - [Piskel](https://www.piskelapp.com/)
 
 ## Games
 
