@@ -1,8 +1,8 @@
-# Save as flake.nix in the root of BenoitP1403/RPN
-# Run: git add -N flake.nix && nix build -L
-# Output: ./result/*.g1a
+# NOTE: This flake.nix file was AI-generated.
+# Project: RPNC (Reverse Polish Notation Calculator)
+# Cloned from: https://github.com/BenoitP1403/RPN
 {
-  description = "Casio NPI (RPN) add-in with fxSDK + gint toolchain";
+  description = "RPNC (Reverse Polish Notation Calculator) add-in with fxSDK + gint toolchain and Cahute";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -22,6 +22,10 @@
       url = "git+https://git.planet-casio.com/Lephenixnoir/gint.git";
       flake = false;
     };
+    cahute-src = {
+      url = "git+https://gitlab.com/cahute/cahute.git";
+      flake = false;
+    };
   };
 
   outputs =
@@ -32,6 +36,7 @@
       openlibm,
       fxlibc,
       gint,
+      cahute-src,
     }:
     let
       systems = [
@@ -41,6 +46,8 @@
       forAllSystems = nixpkgs.lib.genAttrs systems;
     in
     {
+      formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.nixfmt-tree);
+
       packages = forAllSystems (
         system:
         let
@@ -48,6 +55,27 @@
           py = pkgs.python3.withPackages (ps: [ ps.pillow ]);
         in
         rec {
+          cahute = pkgs.stdenv.mkDerivation {
+            pname = "cahute";
+            version = "git";
+            src = cahute-src;
+
+            nativeBuildInputs = with pkgs; [
+              cmake
+              pkg-config
+              (python3.withPackages (ps: [ ps.toml ]))
+            ];
+
+            buildInputs = with pkgs; [
+              libusb1
+            ];
+
+            cmakeFlags = [
+              "-DCAHUTE_UDEV=OFF"
+              "-DCAHUTE_SDL=OFF"
+            ];
+          };
+
           sh-elf-toolchain = pkgs.stdenv.mkDerivation {
             pname = "sh-elf-toolchain";
             version = "git";
@@ -201,11 +229,12 @@
             dontInstall = true;
           };
 
-          rpn = pkgs.stdenv.mkDerivation {
-            pname = "casio-npi-rpn";
+          rpnc = pkgs.stdenv.mkDerivation {
+            pname = "rpnc";
             version = "git";
             src = ./.;
             dontUseCmakeConfigure = true;
+            dontStrip = true;
 
             nativeBuildInputs = [
               fxsdk-toolchain
@@ -228,11 +257,19 @@
               runHook preInstall
               mkdir -p $out
               find . -maxdepth 3 -iname "*.g1a" -exec cp {} $out/ \;
+              for f in build-fx/*; do
+                if [ -f "$f" ] && [ -x "$f" ] && [ "$(od -An -tx1 -N4 "$f" | tr -d ' ')" = "7f454c46" ]; then
+                  cp "$f" "$out/$(basename "$f").elf"
+                fi
+              done
+              for f in "$out"/*.g1a; do
+                echo "Binary size: $(stat -c '%s' "$f") bytes ($(du -h "$f" | cut -f1)) - $(basename "$f")"
+              done
               runHook postInstall
             '';
           };
 
-          default = rpn;
+          default = rpnc;
         }
       );
 
@@ -246,9 +283,11 @@
           default = pkgs.mkShell {
             packages = [
               toolchain
+              self.packages.${system}.cahute
               pkgs.cmake
               pkgs.gnumake
               (pkgs.python3.withPackages (ps: [ ps.pillow ]))
+              pkgs.libclang
             ];
 
             shellHook = ''

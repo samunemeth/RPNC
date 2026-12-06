@@ -1,5 +1,21 @@
 {
   "nodes": {
+    "cahute-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795289468,
+        "narHash": "sha256-5RY4bOfX0aoJ5Ta/53H/sJ4GTjVgudQPP/IBzsD++zw=",
+        "ref": "refs/heads/develop",
+        "rev": "1f13204595880828724b9254e0d6eec03b8521c9",
+        "revCount": 305,
+        "type": "git",
+        "url": "https://gitlab.com/cahute/cahute.git"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://gitlab.com/cahute/cahute.git"
+      }
+    },
     "fxlibc": {
       "flake": false,
       "locked": {
@@ -82,6 +98,7 @@
     },
     "root": {
       "inputs": {
+        "cahute-src": "cahute-src",
         "fxlibc": "fxlibc",
         "fxsdk": "fxsdk",
         "gint": "gint",
