@@ -3,21 +3,15 @@
 #include <gint/std/stdlib.h>
 #include <math.h>
 
+#ifndef CODE_BUFF
+#define CODE_BUFF
+
 // WARN: Length includes the null terminator.
 typedef struct {
   char *str;
   unsigned int length;
   unsigned int capacity;
 } Buffer;
-
-typedef struct {
-  unsigned int digitsBeforeSci;
-  unsigned int fractionDigits;
-  unsigned int wholeDigitsBeforeSci;
-  char displayPositiveSign;
-  char omitMantissaForWhole;
-  char showRedundantExponent;
-} NumberStyle;
 
 Buffer bufferCreate(unsigned int capacity) {
   Buffer p = {0};
@@ -36,15 +30,15 @@ void bufferDestroy(Buffer *b) {
   b->capacity = 0;
 }
 
-char bufferIsEmpty(Buffer *b) { return b->length <= 1; }
-
 void bufferReset(Buffer *b) {
   b->str[0] = '\0';
   b->length = 1;
 }
 
+char bufferIsEmpty(Buffer *b) { return b->length <= 1; }
+
+// WARN: Addition is ignored if buffer is full.
 void bufferAdd(Buffer *b, char c) {
-  // WARN: Addition is ignored if buffer is full.
   if (b->length >= b->capacity)
     return;
   b->str[b->length - 1] = c;
@@ -52,8 +46,8 @@ void bufferAdd(Buffer *b, char c) {
   b->str[b->length - 1] = '\0';
 }
 
+// WARN: Appending is cut off when the buffer is full.
 void bufferAppend(Buffer *b, char *str) {
-  // WARN: Appending is cut off when the buffer is full.
   for (int i = 0; str[i] != '\0' && b->length < b->capacity; i++) {
     b->str[b->length - 1] = str[i];
     b->length++;
@@ -61,16 +55,16 @@ void bufferAppend(Buffer *b, char *str) {
   b->str[b->length - 1] = '\0';
 }
 
+// WARN: Operation is ignored if buffer is empty.
 void bufferRemove(Buffer *b) {
-  // WARN: Operation is ignored if buffer is empty.
   if (b->length <= 1)
     return;
   b->length--;
   b->str[b->length - 1] = '\0';
 }
 
+// WARN: Zero is returned if buffer is empty.
 double bufferToDouble(Buffer *b) {
-  // WARN: Zero is returned if buffer is empty.
   if (b->length <= 1)
     return 0;
 
@@ -96,7 +90,7 @@ double bufferToDouble(Buffer *b) {
   return res;
 }
 
-// Append a long integer to the buffer.
+// TODO: Refactor this function.
 void bufferAppendLong(Buffer *b, unsigned long long val, unsigned int padTo,
                       char padWith) {
   if (val == 0) {
@@ -123,7 +117,16 @@ void bufferAppendLong(Buffer *b, unsigned long long val, unsigned int padTo,
   }
 }
 
-// Append a double to the buffer.
+typedef struct {
+  unsigned int digitsBeforeSci;
+  unsigned int fractionDigits;
+  unsigned int wholeDigitsBeforeSci;
+  char displayPositiveSign;
+  char omitMantissaForWhole;
+  char showRedundantExponent;
+} NumberStyle;
+
+// TODO: Refactor this function.
 void bufferAppendDouble(Buffer *b, double val, NumberStyle *style) {
 
   char sign = (val > 0) - (val < 0);
@@ -194,3 +197,5 @@ void bufferAppendDouble(Buffer *b, double val, NumberStyle *style) {
     bufferAppendLong(b, abs(exp), 2, '0');
   }
 }
+
+#endif

@@ -1,5 +1,8 @@
 #include <gint/keyboard.h>
 
+#ifndef CODE_KEYS
+#define CODE_KEYS
+
 // Some more key codes that do not overlap with the existing ones and are used
 // for the keys with shift.
 #define KEY_SQRT 0xB1 // x^0.5
@@ -89,3 +92,5 @@ unsigned char keyToOpcode(key_event_t event) {
   }
   return event.key;
 }
+
+#endif

@@ -1,5 +1,8 @@
 #include <gint/display.h>
 
+#ifndef CODE_DISP
+#define CODE_DISP
+
 // clang-format off
 unsigned char upArrow[8] = {
   0b00001000,
@@ -11,7 +14,6 @@ unsigned char upArrow[8] = {
   0b00001000,
   0b00000000,
 };
-
 unsigned char downArrow[8] = {
   0b00000000,
   0b00001000,
@@ -22,7 +24,6 @@ unsigned char downArrow[8] = {
   0b00011100,
   0b00001000,
 };
-
 // clang-format on
 
 // WARN: Matrix must be 8x8.
@@ -34,3 +35,5 @@ void dblit(unsigned char *matrix, int x, int y, int color) {
     }
   };
 }
+
+#endif

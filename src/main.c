@@ -6,7 +6,6 @@
 #include <gint/std/stdio.h>
 #include <gint/std/stdlib.h>
 #include <math.h>
-#include <stdlib.h>
 
 #include "buff.c"
 #include "disp.c"
@@ -21,13 +20,16 @@
 #define COLUMNS 21
 #define ROWS 7
 
-// An integer of bit lags.
+// An integer of bit lags. See `gint/keyboard.h`.
 #define KEYBOARD_CONFIG 0x057F
 #define FIRST_DELAY_MS 500
 #define REPEAT_DELAY_MS 200
 
-// Do an operation on the given right hand side and bottom element of pile.
-char doOp(Pile *p, unsigned char op, double r) {
+/*
+ * Do an operation on the given right hand side and bottom element of pile.
+ * Returns 1 if operation is successfully applied, 0 otherwise.
+ */
+char doOperation(Pile *p, unsigned char op, double r) {
   double tmp;
 
   // Determine if the operation is binary or unary.
@@ -152,34 +154,45 @@ char doOp(Pile *p, unsigned char op, double r) {
   return 1;
 }
 
-// Draw the current user input and the pile.
+/*
+ * Draw the current user input and the pile. Also draws other UI elements.
+ */
 void display(Pile *p, Buffer *b, char inputSign, NumberStyle *style,
              unsigned int offset) {
+
+  // A temporary buffer to write into when building strings. Stores at most
+  // the amount of characters that fit in a column plus the null terminator.
+  Buffer t = bufferCreate(COLUMNS + 1);
 
   // Clear the display.
   dclear(C_WHITE);
 
   // Display the input buffer at the bottom.
   if (inputSign == -1)
-    dprint(2, HEIGHT - 7, C_BLACK, "-%s", b->str);
+    bufferAdd(&t, '-');
   else if (style->displayPositiveSign && !bufferIsEmpty(b))
-    dprint(2, HEIGHT - 7, C_BLACK, "+%s", b->str);
+    bufferAdd(&t, '+');
   else
-    dprint(2, HEIGHT - 7, C_BLACK, ":%s", b->str);
+    bufferAdd(&t, ':');
+  bufferAppend(&t, b->str);
+
+  dtext(2, HEIGHT - 7, C_BLACK, t.str);
 
   // Dividing line between user input and stack.
   dhline(HEIGHT - 10, C_BLACK);
 
-  // Display the pile up to 6 elements. We leave the last column empty.
-  Buffer t = bufferCreate(COLUMNS);
-  for (int i = 0; i + offset < p->count && i < ROWS - 1; i++) {
+  // Display the pile up to the available rows elements.
+  for (int i = 0; i < ROWS - 1; i++) {
+    int rowIndex = i + p->count - ROWS + 1 - offset;
+    if (rowIndex < 0)
+      continue;
     bufferReset(&t);
-    if (p->items[i + offset] == p->items[i + offset]) {
-      bufferAppendDouble(&t, p->items[i + offset], style);
+    if (p->items[rowIndex] == p->items[rowIndex]) {
+      bufferAppendDouble(&t, p->items[rowIndex], style);
     } else {
       bufferAppend(&t, "NAN");
     }
-    dtext(2, HEIGHT - (9 * i + 19), C_BLACK, t.str);
+    dtext(2, 9 * i, C_BLACK, t.str);
   }
 
   // Display an arrow that indicates that there is more on the stack.
@@ -190,6 +203,9 @@ void display(Pile *p, Buffer *b, char inputSign, NumberStyle *style,
 
   // Update the display.
   dupdate();
+
+  // Free the buffer.
+  bufferDestroy(&t);
 }
 
 int main() {
@@ -213,6 +229,9 @@ int main() {
   if (b.str == NULL)
     return EXIT_FAILURE;
 
+  // Define the default style.
+  // TODO: Should some of these be constants?
+  // TODO: Make the non-scientific version more pleasant.
   NumberStyle style = {
       .digitsBeforeSci = 1,
       .fractionDigits = 13,
@@ -248,6 +267,7 @@ int main() {
     unsigned char op = keyToOpcode(o);
 
     // Operations that do not need the input buffer as a number.
+    // TODO: Add the EXIT and/or QUIT key.
     if (op == KEY_DOT) {
       bufferAdd(&b, '.');
       continue;
@@ -337,13 +357,13 @@ int main() {
     }
     if (op != 0 && bufferIsEmpty(&b) && !pileIsEmpty(&p)) {
       double pop = pilePop(&p);
-      if (!doOp(&p, op, pop))
+      if (!doOperation(&p, op, pop))
         pilePush(&p, pop);
       visualOffset = 0;
       continue;
     }
     if (op != 0 && !bufferIsEmpty(&b)) {
-      if (doOp(&p, op, r)) {
+      if (doOperation(&p, op, r)) {
         bufferReset(&b);
         inputSign = 1;
       }

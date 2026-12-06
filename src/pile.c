@@ -2,7 +2,10 @@
 #include <gint/std/stdio.h>
 #include <gint/std/stdlib.h>
 
-#define INITIAL_CAPACITY 2
+#define INITIAL_CAPACITY 8
+
+#ifndef CODE_PILE
+#define CODE_PILE
 
 typedef struct {
   double *items;
@@ -26,7 +29,35 @@ void pileDestroy(Pile *p) {
   p->capacity = 0;
 }
 
-void pileRotateDown(Pile *p) {
+void pileReset(Pile *p) { p->count = 0; }
+
+char pileIsEmpty(Pile *p) { return p->count == 0; }
+
+void pilePush(Pile *p, double val) {
+  if (p->count >= p->capacity) {
+    p->capacity *= 2;
+    // WARN: This may fail.
+    p->items = realloc(p->items, p->capacity * sizeof(*p->items));
+  }
+
+  p->items[p->count++] = val;
+}
+
+// WARN: Zero is returned if the pile is empty.
+double pilePop(Pile *p) {
+  if (p->count < 1)
+    return 0;
+  return p->items[--p->count];
+}
+
+// WARN: Zero is returned if the pile is empty.
+double pilePeek(Pile *p) {
+  if (p->count < 1)
+    return 0;
+  return p->items[p->count - 1];
+}
+
+void pileRotateUp(Pile *p) {
   if (p->count < 2)
     return;
   double tmp = p->items[0];
@@ -36,7 +67,7 @@ void pileRotateDown(Pile *p) {
   p->items[p->count - 1] = tmp;
 }
 
-void pileRotateUp(Pile *p) {
+void pileRotateDown(Pile *p) {
   if (p->count < 2)
     return;
   double tmp = p->items[p->count - 1];
@@ -46,48 +77,12 @@ void pileRotateUp(Pile *p) {
   p->items[0] = tmp;
 }
 
-void pilePush(Pile *p, double val) {
-  if (p->count >= p->capacity) {
-    // WARN: This may fail.
-    p->capacity *= 2;
-    p->items = realloc(p->items, p->capacity * sizeof(*p->items));
-  }
-
-  p->count++;
-    
-  for (int i = p->count - 1; i > 0; i--) {
-    p->items[i] = p->items[i - 1];
-  }
-  p->items[0] = val;
-}
-
-double pilePop(Pile *p) {
-  // WARN: Zero is returned if the pile is empty.
-  if (p->count < 1)
-    return 0;
-  double tmp = p->items[0];
-  for (unsigned int i = 0; i < p->count - 1; i++) {
-    p->items[i] = p->items[i + 1];
-  }
-  p->count--;
-  return tmp;
-}
-
 void pileSwapBottom(Pile *p) {
   if (p->count < 2)
     return;
-  double tmp = p->items[0];
-  p->items[0] = p->items[1];
-  p->items[1] = tmp;
+  double tmp = p->items[p->count - 1];
+  p->items[p->count - 1] = p->items[p->count - 2];
+  p->items[p->count - 2] = tmp;
 }
 
-void pileReset(Pile *p) { p->count = 0; }
-
-char pileIsEmpty(Pile *p) { return p->count == 0; }
-
-double pilePeek(Pile *p) {
-  // WARN: Zero is returned if the pile is empty.
-  if (p->count < 1)
-    return 0;
-  return p->items[0];
-}
+#endif
